@@ -1,0 +1,5 @@
+streamlit
+lightgbm
+numpy
+pandas
+scipy
