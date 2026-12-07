@@ -64,13 +64,12 @@ with tab_predict:
 
 with tab_about:
     st.markdown("""
-**What this is.** A model trained on Legendary 1+ ranked Brawl Stars matches, predicting
-which team's draft is favored on a given map.
+**About me:** This is a machine learning model that uses a lightGMB regressor trained on all
+Brawl Stars Ranked matches with a minimum average rank of Legendary 1. The model gives the chance
+for one team to win. 
 
-**What it can't see.** Player skill, communication, and in-game execution. It looks only at
-the drafted brawlers and the map, so it's right roughly 60% of the time. Treat the percentage
-as a draft rating, not a guarantee.
-
-**Limits.** Trained on one period of ranked play. Balance changes, new brawlers, and new maps
-will make it drift until it's retrained.
+**Limitations:** Each player's skill, cooperation, and in-game execution. As Brawl Stars is a
+draft-heavy game, matchups play a big role in determining which team would win in a match. With
+this in mind, the model predicts the right team about 60% of the time and is consistently correct
+when given a lopsided draft. This model was trained in games of the current season of Ranked.
 """)
