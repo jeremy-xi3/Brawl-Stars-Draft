@@ -11,10 +11,13 @@ T2 = ["t2_b0_name", "t2_b1_name", "t2_b2_name"]
 ART = Path(__file__).parent / "artifacts"
 
 
+import gzip
+
 def load_artifacts(folder=ART):
     with open(Path(folder) / "meta.json") as f:
         meta = json.load(f)
-    booster = lgb.Booster(model_file=str(Path(folder) / "model.txt"))
+    with gzip.open(Path(folder) / "model.txt.gz", "rt") as f:
+        booster = lgb.Booster(model_str=f.read())
     return booster, meta
 
 
