@@ -81,3 +81,43 @@ def predict_match(booster, meta, team1, team2, map_name):
     p = booster.predict(build_features(row(team1, team2), meta))[0]
     p_swapped = booster.predict(build_features(row(team2, team1), meta))[0]
     return float((p + (1 - p_swapped)) / 2)
+
+def suggest_picks(booster, meta, team1, team2, map_name, picking_team,
+                  banned=(), n_samples=20, top_k=10, min_pick_share=0.002, seed=0):
+    """Rank candidate picks for picking_team (1 or 2) by expected win probability."""
+    rng = np.random.default_rng(seed)
+    t1 = [b.upper() for b in team1]
+    t2 = [b.upper() for b in team2]
+    banned = {b.upper() for b in banned}
+    mine, theirs = (t1, t2) if picking_team == 1 else (t2, t1)
+    if len(mine) >= 3:
+        raise ValueError("That team already has three picks")
+
+    used = set(t1) | set(t2) | banned
+    freq = meta["pick_freq"][meta["map_mode"][map_name]]
+    pool_all = [b for b in meta["bnames"] if b not in used]
+    candidates = [b for b in pool_all if freq.get(b, 0) >= min_pick_share]
+
+    rows, owner = [], []
+    for c in candidates:
+        mine_c = mine + [c]
+        pool = [b for b in pool_all if b != c]
+        w = np.array([freq.get(b, 0) + 1e-6 for b in pool])
+        w = w / w.sum()
+        need_mine, need_theirs = 3 - len(mine_c), 3 - len(theirs)
+        k = need_mine + need_theirs
+        for _ in range(n_samples if k > 0 else 1):
+            extra = [str(x) for x in rng.choice(pool, size=k, replace=False, p=w)] if k else []
+            m = mine_c + extra[:need_mine]
+            o = theirs + extra[need_mine:]
+            a, b = (m, o) if picking_team == 1 else (o, m)
+            rows.append({**dict(zip(T1, a)), **dict(zip(T2, b)), "map": map_name})
+            owner.append(c)
+
+    X = build_features(pd.DataFrame(rows), meta)
+    # every feature flips sign when the teams swap, so the swapped matrix is -X
+    p1 = (booster.predict(X) + 1 - booster.predict(-X)) / 2
+    p = p1 if picking_team == 1 else 1 - p1
+    return (pd.DataFrame({"brawler": owner, "win_prob": p})
+            .groupby("brawler")["win_prob"].mean()
+            .sort_values(ascending=False).head(top_k))

@@ -1,5 +1,5 @@
 import streamlit as st
-from features import load_artifacts, predict_match
+from features import load_artifacts, predict_match, suggest_picks
 
 st.set_page_config(page_title="Brawl Stars Ranked Predictor", layout="centered")
 
@@ -31,7 +31,7 @@ def team_picker(prefix, n=3):
         ))
     return chosen
 
-tab_predict, tab_about = st.tabs(["Predict", "About"])
+tab_predict, tab_draft, tab_about = st.tabs(["Predict", "Draft", "About"])
 
 with tab_predict:
     st.title("Brawl Stars Ranked Draft Predictor")
@@ -61,6 +61,55 @@ with tab_predict:
             st.progress(p)
             if abs(p - 0.5) < 0.04:
                 st.info("Too close to call. The draft alone doesn't separate these teams.")
+
+PICK_ORDER = [1, 2, 2, 1, 1, 2]   # team picking at each step if Team 1 picks first (1-2-2-1)
+
+with tab_draft:
+    st.subheader("Draft simulator")
+    c1, c2 = st.columns(2)
+    d_mode = c1.selectbox("Mode", modes, index=None, key="d_mode",
+                          format_func=mode_label, placeholder="Choose a mode")
+    d_maps = sorted(m for m, md in map_mode.items() if md == d_mode) if d_mode else []
+    d_map = c2.selectbox("Map", d_maps, index=None, key="d_map", disabled=not d_mode,
+                         placeholder="Choose a mode first" if not d_mode else "Choose a map")
+    first = st.radio("Team with first pick", [1, 2], format_func=lambda t: f"Team {t}",
+                     horizontal=True, key="first",
+                     on_change=lambda: st.session_state.update(picks=[]))
+    banned = st.multiselect("Banned brawlers", brawlers, format_func=str.title, key="bans")
+
+    picks = st.session_state.setdefault("picks", [])      # list of (team, brawler)
+    order = PICK_ORDER if first == 1 else [3 - t for t in PICK_ORDER]
+    team1 = [b for t, b in picks if t == 1]
+    team2 = [b for t, b in picks if t == 2]
+
+    l, r = st.columns(2)
+    l.markdown("**Team 1:** " + (", ".join(b.title() for b in team1) or "—"))
+    r.markdown("**Team 2:** " + (", ".join(b.title() for b in team2) or "—"))
+
+    if d_map and len(picks) < 6:
+        turn = order[len(picks)]
+        st.markdown(f"### Team {turn} to pick")
+        used = set(team1) | set(team2) | set(banned)
+        free = [b for b in brawlers if b not in used]
+        choice = st.selectbox("Pick a brawler", free, index=None, format_func=str.title,
+                              key=f"choice{len(picks)}", placeholder="Choose a brawler")
+        b1, b2 = st.columns(2)
+        if b1.button("Lock in pick", disabled=choice is None):
+            picks.append((turn, choice))
+            st.rerun()
+        if b2.button("Suggest best pick"):
+            with st.spinner("Scoring candidates..."):
+                s = suggest_picks(booster, meta, team1, team2, d_map, turn, banned=banned)
+            st.dataframe(pd.DataFrame({"Brawler": s.index.str.title(),
+                                       "Estimated win chance (%)": (s.values * 100).round(1)}),
+                         hide_index=True)
+    elif d_map and len(picks) == 6:
+        p = predict_match(booster, meta, team1, team2, d_map)
+        st.metric("Team 1 win probability", f"{p:.0%}")
+
+    if st.button("Reset draft"):
+        picks.clear()
+        st.rerun()
 
 with tab_about:
     st.markdown("""
